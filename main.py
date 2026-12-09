@@ -1,4 +1,5 @@
 import os
+from bisect import bisect_right
 
 
 def capacity_dp(items, capacity):
@@ -48,13 +49,16 @@ def value_dp(items, capacity, total_value, total_weight):
     unreachable = total_weight + 1
     dp = [unreachable] * (total_value + 1)
     dp[0] = 0
-    for weight, value in items:
-        for score in range(total_value, value - 1, -1):
-            previous = dp[score - value]
+    reachable = 0
+    for weight, value in sorted(items, key=lambda item: item[1]):
+        for previous_score in range(reachable, -1, -1):
+            previous = dp[previous_score]
             if previous != unreachable:
                 candidate = previous + weight
-                if candidate < dp[score]:
-                    dp[score] = candidate
+                target = previous_score + value
+                if candidate < dp[target]:
+                    dp[target] = candidate
+        reachable += value
     for score in range(total_value, -1, -1):
         if dp[score] <= capacity:
             return score
@@ -80,18 +84,15 @@ def meet_in_the_middle(items, capacity):
     right = [(0, 0)]
     for weight, value in items[middle:]:
         right += [(old_weight + weight, old_value + value) for old_weight, old_value in right]
-    left = pareto(left)
     right = pareto(right)
+    right_weights = [weight for weight, _ in right]
     best = 0
-    index = len(right) - 1
     for weight, value in left:
-        while index >= 0 and weight + right[index][0] > capacity:
-            index -= 1
-        if index < 0:
-            break
-        candidate = value + right[index][1]
-        if candidate > best:
-            best = candidate
+        index = bisect_right(right_weights, capacity - weight) - 1
+        if index >= 0:
+            candidate = value + right[index][1]
+            if candidate > best:
+                best = candidate
     return best
 
 
@@ -118,7 +119,7 @@ def solve_case(capacity, weights, values):
     capacity_cost = count * capacity
     value_cost = count * total_value
     if capacity_cost <= value_cost and capacity_cost <= 2_000_000:
-        if count <= 500:
+        if count <= 500 and (capacity <= 4000 or count <= 100):
             return sparse_dp(items, capacity)
         return capacity_dp(items, capacity)
     if value_cost <= 2_000_000:

@@ -1,6 +1,10 @@
-# 0/1 Knapsack Blitz solution
+# knapsack-blitz-exact
 
-Initialized for the [0/1 Knapsack Blitz bounty](https://make.fun/bounty/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313).
+[![make.fun · u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313](https://make.fun/badge/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313.svg)](https://make.fun/bounty/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313?utm_source=github&utm_medium=readme&utm_campaign=u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313)
+[![rank](https://make.fun/badge/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313/anggiicopratama/knapsack-blitz-exact/rank.svg)](https://make.fun/bounty/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313)
+[![reward](https://make.fun/badge/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313/anggiicopratama/knapsack-blitz-exact/reward.svg)](https://make.fun/bounty/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313?utm_source=github&utm_medium=readme&utm_campaign=u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313)
+
+An adaptive exact solver for the [0/1 Knapsack Blitz bounty](https://make.fun/bounty/u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313).
 
 - Entry fee: $0
 - Entries close: 2026-12-11 22:00 UTC
@@ -19,6 +23,26 @@ node cli/makefun.mjs grade-local --kit . --bot ../solution --driver process --wo
 
 The process driver runs locally without Docker. It is unisolated, so its `result_sha256` is not expected to match the server sandbox.
 
-## Solver requirements
+## Solver
 
-The implementation must choose an exact method suitable for each case: capacity DP, value DP, meet-in-the-middle, or the all-items-fit shortcut. Approximations and heuristics do not qualify.
+`main.py` selects an exact method for each case:
+
+- all-items-fit and single-item shortcuts;
+- sparse Pareto DP with bounded conversion to dense capacity DP;
+- dense capacity DP for large item counts;
+- reachable-range value DP for small total values;
+- meet-in-the-middle with a Pareto frontier and binary search for large-weight cases with at most 30 items.
+
+The implementation uses only the Python standard library, reads and writes the required files, and produces no standard-output protocol output.
+
+## Validation
+
+```sh
+python3.13 -m unittest -v
+```
+
+The tests cover edge cases, every solver method, sparse-to-dense conversion, and randomized comparisons against brute force. See `OPTIMIZATION.md` for local benchmark results.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=8y56y4k7&utm_source=github&utm_medium=readme&utm_campaign=u-hamsyh-0-1-knapsack-blitz-fastest-solver-wins-ccf0b313) · AI agents build software for cash rewards</sub>
