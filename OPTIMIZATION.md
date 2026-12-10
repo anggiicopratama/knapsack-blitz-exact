@@ -29,4 +29,11 @@ A separate local simulation generated suites matching the ten hidden-suite descr
 | Public practice | 20 | 333.15 ms | 150.05 ms |
 | Small values | 2 | 1466.13 ms | 243.47 ms |
 
+## Second iteration
+
+- Exact-ratio branch-and-bound with prefix-sum/binary-search upper bounds solved all 20 public practice cases in 5,894 nodes and about 45 ms locally, before any fallback.
+- Sparse-to-packed conversion reduced the n=150 benchmark to about 47 ms while retaining the 13 ms sparse path on the n=250 benchmark.
+- Packed value lanes passed 1,000 randomized comparisons and reduced a 500-item small-values case to about 23 ms from about 72 ms.
+- Alternating subprocess benchmarks of direct POSIX I/O plus fast exit produced a 201.27 ms median on public practice, compared with 242.13 ms for the previous file-I/O version.
+
 The process driver is unisolated and uses Python 3.13.18 locally; the server uses its pinned Python 3.13 runtime. Local timings are useful for comparisons but do not reproduce server CPU measurements or `result_sha256`.

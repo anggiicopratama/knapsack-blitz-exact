@@ -1,5 +1,68 @@
 import os
 from bisect import bisect_right
+from functools import cmp_to_key
+
+
+def compare_ratio(left, right):
+    left_product = left[1] * right[0]
+    right_product = right[1] * left[0]
+    if left_product < right_product:
+        return 1
+    if left_product > right_product:
+        return -1
+    return 0
+
+
+def branch_and_bound(items, capacity, node_limit=1000):
+    ordered = sorted(items, key=cmp_to_key(compare_ratio))
+    count = len(ordered)
+    best = 0
+    for key in (None, lambda item: item[1], lambda item: -item[0]):
+        room = capacity
+        value = 0
+        for weight, score in ordered if key is None else sorted(items, key=key, reverse=True):
+            if weight <= room:
+                room -= weight
+                value += score
+        if value > best:
+            best = value
+
+    prefix_weights = [0]
+    prefix_values = [0]
+    for weight, value in ordered:
+        prefix_weights.append(prefix_weights[-1] + weight)
+        prefix_values.append(prefix_values[-1] + value)
+
+    def bound(index, room):
+        full = bisect_right(prefix_weights, prefix_weights[index] + room) - 1
+        total = prefix_values[full] - prefix_values[index]
+        if full == count:
+            return total
+        remaining = room - (prefix_weights[full] - prefix_weights[index])
+        weight, value = ordered[full]
+        return total + value * remaining // weight
+
+    nodes = 0
+
+    def search(index, room, value):
+        nonlocal best, nodes
+        nodes += 1
+        if nodes > node_limit:
+            raise OverflowError
+        if value > best:
+            best = value
+        if index == count or value + bound(index, room) <= best:
+            return
+        weight, score = ordered[index]
+        if weight <= room:
+            search(index + 1, room - weight, value + score)
+        search(index + 1, room, value)
+
+    try:
+        search(0, capacity, 0)
+        return best, True
+    except OverflowError:
+        return best, False
 
 
 def capacity_dp(items, capacity):
@@ -12,7 +75,44 @@ def capacity_dp(items, capacity):
     return dp[capacity]
 
 
-def sparse_dp(items, capacity):
+def packed_setup(capacity, total_value):
+    bits = (total_value.bit_length() + 8) // 8 * 8
+    lanes = capacity + 1
+    lane = (1).to_bytes(bits // 8, "little")
+    ones = int.from_bytes(lane * lanes, "little")
+    return bits, lanes, ones, (1 << (lanes * bits)) - 1, ones << (bits - 1), (1 << bits) - 1
+
+
+def pack_states(states, capacity, bits):
+    lanes = capacity + 1
+    width = bits // 8
+    buffer = bytearray(lanes * width)
+    previous_weight = 0
+    previous_value = 0
+    for weight, value in states:
+        if weight > previous_weight:
+            buffer[previous_weight * width:weight * width] = previous_value.to_bytes(width, "little") * (weight - previous_weight)
+        previous_weight = weight
+        previous_value = value
+    buffer[previous_weight * width:] = previous_value.to_bytes(width, "little") * (lanes - previous_weight)
+    return int.from_bytes(buffer, "little")
+
+
+def packed_continue(packed, remaining, capacity, total_value, setup=None):
+    bits, lanes, ones, all_bits, high_bits, lane_mask = setup or packed_setup(capacity, total_value)
+    not_high = all_bits ^ high_bits
+    for weight, value in remaining:
+        high_ones = ones & ~((1 << (weight * bits)) - 1)
+        candidate = ((packed << (weight * bits)) + value * high_ones) & all_bits
+        selection = ((packed | high_bits) - (candidate & not_high)) & high_bits
+        selection = (selection >> (bits - 1)) * lane_mask
+        packed = candidate ^ ((packed ^ candidate) & selection)
+    return (packed >> (capacity * bits)) & lane_mask
+
+
+def sparse_dp(items, capacity, total_value=None):
+    if total_value is None:
+        total_value = sum(value for _, value in items)
     ordered = sorted(items, reverse=True)
     states = [(0, 0)]
     for index, (weight, value) in enumerate(ordered):
@@ -26,41 +126,37 @@ def sparse_dp(items, capacity):
                 pruned.append((old_weight, old_value))
                 best = old_value
         states = pruned
-        if len(states) > 4096:
-            dp = [0] * (capacity + 1)
-            for old_weight, old_value in states:
-                dp[old_weight] = old_value
-            best = 0
-            for room in range(capacity + 1):
-                if dp[room] > best:
-                    best = dp[room]
-                else:
-                    dp[room] = best
-            for weight, value in ordered[index + 1:]:
-                for room in range(capacity, weight - 1, -1):
-                    candidate = dp[room - weight] + value
-                    if candidate > dp[room]:
-                        dp[room] = candidate
-            return dp[capacity]
+        if len(states) > 64:
+            setup = packed_setup(capacity, total_value)
+            packed = pack_states(states, capacity, setup[0])
+            return packed_continue(packed, ordered[index + 1:], capacity, total_value, setup)
     return states[-1][1]
 
 
 def value_dp(items, capacity, total_value, total_weight):
+    bits = ((2 * total_weight + 1).bit_length() + 8) // 8 * 8
+    lanes = total_value + 1
+    lane = (1).to_bytes(bits // 8, "little")
+    ones = int.from_bytes(lane * lanes, "little")
+    all_bits = (1 << (lanes * bits)) - 1
+    high_bits = ones << (bits - 1)
+    not_high = all_bits ^ high_bits
+    lane_mask = (1 << bits) - 1
     unreachable = total_weight + 1
-    dp = [unreachable] * (total_value + 1)
-    dp[0] = 0
-    reachable = 0
-    for weight, value in sorted(items, key=lambda item: item[1]):
-        for previous_score in range(reachable, -1, -1):
-            previous = dp[previous_score]
-            if previous != unreachable:
-                candidate = previous + weight
-                target = previous_score + value
-                if candidate < dp[target]:
-                    dp[target] = candidate
-        reachable += value
+    packed = unreachable * (ones ^ 1)
+    for weight, value in items:
+        low_mask = (1 << (value * bits)) - 1
+        low_ones = ones & low_mask
+        high_ones = ones & ~low_mask
+        candidate = ((packed << (value * bits)) + weight * high_ones + unreachable * low_ones) & all_bits
+        selection = ((packed | high_bits) - (candidate & not_high)) & high_bits
+        selection = (selection >> (bits - 1)) * lane_mask
+        packed = packed ^ ((packed ^ candidate) & selection)
+    width = bits // 8
+    raw = packed.to_bytes(lanes * width, "little")
     for score in range(total_value, -1, -1):
-        if dp[score] <= capacity:
+        weight = int.from_bytes(raw[score * width:(score + 1) * width], "little")
+        if weight <= capacity:
             return score
     return 0
 
@@ -118,9 +214,13 @@ def solve_case(capacity, weights, values):
     count = len(items)
     capacity_cost = count * capacity
     value_cost = count * total_value
+    if count <= 120 and min(capacity_cost, value_cost) > 20000:
+        answer, complete = branch_and_bound(items, capacity)
+        if complete:
+            return answer
     if capacity_cost <= value_cost and capacity_cost <= 2_000_000:
-        if count <= 500 and (capacity <= 4000 or count <= 100):
-            return sparse_dp(items, capacity)
+        if count <= 500:
+            return sparse_dp(items, capacity, total_value)
         return capacity_dp(items, capacity)
     if value_cost <= 2_000_000:
         return value_dp(items, capacity, total_value, total_weight)
@@ -131,8 +231,11 @@ def main():
     input_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
     output_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     input_name = next(name for name in os.listdir(input_dir) if name.endswith(".in"))
-    with open(os.path.join(input_dir, input_name), "rb") as source:
-        numbers = list(map(int, source.read().split()))
+    input_path = os.path.join(input_dir, input_name)
+    descriptor = os.open(input_path, os.O_RDONLY)
+    input_data = os.read(descriptor, os.fstat(descriptor).st_size)
+    os.close(descriptor)
+    numbers = list(map(int, input_data.split()))
 
     answers = []
     position = 0
@@ -148,8 +251,13 @@ def main():
         answers.append(str(solve_case(capacity, weights, values)))
 
     output_name = input_name[:-3] + ".out"
-    with open(os.path.join(output_dir, output_name), "w") as target:
-        target.write("\n".join(answers) + "\n")
+    output_data = ("\n".join(answers) + "\n").encode()
+    descriptor = os.open(os.path.join(output_dir, output_name), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    position = 0
+    while position < len(output_data):
+        position += os.write(descriptor, output_data[position:])
+    os.close(descriptor)
+    os._exit(0)
 
 
 if __name__ == "__main__":
