@@ -42,4 +42,10 @@ A separate local simulation generated suites matching the ten hidden-suite descr
 - Same-weight compression keeps only the `capacity // weight` highest values for each weight. On the 20,000-item, capacity-60 benchmark it reduced the input to 261 items and the solve time from about 479 ms to 33 ms.
 - Randomized tests compare reduction, compression, packed lanes, sparse conversion, and branch-and-bound against direct reference methods.
 
+## Fourth iteration
+
+- Removed the `functools` import. Exact ratio ties now use integer insertion sort only inside equal-float groups, reducing module-import overhead while preserving exact ordering.
+- Combined greedy and prefix-sum construction and hoisted the incumbent bound outside the reduction loop.
+- The third official entry scored 100 and improved from 280 ms to 230 ms; this iteration targets the remaining interpreter and reduction overhead.
+
 The process driver is unisolated and uses Python 3.13.18 locally; the server uses its pinned Python 3.13 runtime. Local timings are useful for comparisons but do not reproduce server CPU measurements or `result_sha256`.

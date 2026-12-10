@@ -1,6 +1,5 @@
 import os
 from bisect import bisect_right
-from functools import cmp_to_key
 
 
 def compare_ratio(left, right):
@@ -21,8 +20,13 @@ def ratio_order(items):
         end = index + 1
         while end < len(ordered) and ordered[end][1] / ordered[end][0] == ratio:
             end += 1
-        if end - index > 1:
-            ordered[index:end] = sorted(ordered[index:end], key=cmp_to_key(compare_ratio))
+        for position in range(index + 1, end):
+            item = ordered[position]
+            cursor = position - 1
+            while cursor >= index and compare_ratio(item, ordered[cursor]) < 0:
+                ordered[cursor + 1] = ordered[cursor]
+                cursor -= 1
+            ordered[cursor + 1] = item
         index = end
     return ordered
 
@@ -137,15 +141,14 @@ def reduced_capacity(items, capacity):
     ordered = ratio_order(items)
     prefix_weights = [0]
     prefix_values = [0]
-    for weight, value in ordered:
-        prefix_weights.append(prefix_weights[-1] + weight)
-        prefix_values.append(prefix_values[-1] + value)
     best = 0
     room = capacity
     for weight, value in ordered:
         if weight <= room:
             room -= weight
             best += value
+        prefix_weights.append(prefix_weights[-1] + weight)
+        prefix_values.append(prefix_values[-1] + value)
     break_index = bisect_right(prefix_weights, capacity) - 1
     if break_index == len(ordered):
         return best
@@ -154,20 +157,21 @@ def reduced_capacity(items, capacity):
     bound_numerator = prefix_values[break_index] * break_weight + break_value * residual
     if best == bound_numerator // break_weight:
         return best
+    bound_limit = (best + 1) * break_weight
     base_weight = 0
     base_value = 0
     core = []
     for index, (weight, value) in enumerate(ordered):
         if index < break_index:
             reduced_cost = value * break_weight - break_value * weight
-            if bound_numerator - reduced_cost < (best + 1) * break_weight:
+            if bound_numerator - reduced_cost < bound_limit:
                 base_weight += weight
                 base_value += value
             else:
                 core.append((weight, value))
         elif index > break_index:
             reduced_cost = break_value * weight - value * break_weight
-            if bound_numerator - reduced_cost >= (best + 1) * break_weight:
+            if bound_numerator - reduced_cost >= bound_limit:
                 core.append((weight, value))
         else:
             core.append((weight, value))
