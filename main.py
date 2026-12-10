@@ -13,19 +13,29 @@ def compare_ratio(left, right):
     return 0
 
 
+def ratio_order(items):
+    ordered = sorted(items, key=lambda item: item[1] / item[0], reverse=True)
+    index = 0
+    while index < len(ordered):
+        ratio = ordered[index][1] / ordered[index][0]
+        end = index + 1
+        while end < len(ordered) and ordered[end][1] / ordered[end][0] == ratio:
+            end += 1
+        if end - index > 1:
+            ordered[index:end] = sorted(ordered[index:end], key=cmp_to_key(compare_ratio))
+        index = end
+    return ordered
+
+
 def branch_and_bound(items, capacity, node_limit=1000):
-    ordered = sorted(items, key=cmp_to_key(compare_ratio))
+    ordered = ratio_order(items)
     count = len(ordered)
     best = 0
-    for key in (None, lambda item: item[1], lambda item: -item[0]):
-        room = capacity
-        value = 0
-        for weight, score in ordered if key is None else sorted(items, key=key, reverse=True):
-            if weight <= room:
-                room -= weight
-                value += score
-        if value > best:
-            best = value
+    room = capacity
+    for weight, score in ordered:
+        if weight <= room:
+            room -= weight
+            best += score
 
     prefix_weights = [0]
     prefix_values = [0]
@@ -63,6 +73,19 @@ def branch_and_bound(items, capacity, node_limit=1000):
         return best, True
     except OverflowError:
         return best, False
+
+
+def compress_weights(items, capacity):
+    groups = {}
+    for weight, value in items:
+        groups.setdefault(weight, []).append(value)
+    result = []
+    for weight, values in groups.items():
+        limit = capacity // weight
+        if len(values) > limit:
+            values = sorted(values, reverse=True)[:limit]
+        result.extend((weight, value) for value in values)
+    return result
 
 
 def capacity_dp(items, capacity):
@@ -108,6 +131,50 @@ def packed_continue(packed, remaining, capacity, total_value, setup=None):
         selection = (selection >> (bits - 1)) * lane_mask
         packed = candidate ^ ((packed ^ candidate) & selection)
     return (packed >> (capacity * bits)) & lane_mask
+
+
+def reduced_capacity(items, capacity):
+    ordered = ratio_order(items)
+    prefix_weights = [0]
+    prefix_values = [0]
+    for weight, value in ordered:
+        prefix_weights.append(prefix_weights[-1] + weight)
+        prefix_values.append(prefix_values[-1] + value)
+    best = 0
+    room = capacity
+    for weight, value in ordered:
+        if weight <= room:
+            room -= weight
+            best += value
+    break_index = bisect_right(prefix_weights, capacity) - 1
+    if break_index == len(ordered):
+        return best
+    break_weight, break_value = ordered[break_index]
+    residual = capacity - prefix_weights[break_index]
+    bound_numerator = prefix_values[break_index] * break_weight + break_value * residual
+    if best == bound_numerator // break_weight:
+        return best
+    base_weight = 0
+    base_value = 0
+    core = []
+    for index, (weight, value) in enumerate(ordered):
+        if index < break_index:
+            reduced_cost = value * break_weight - break_value * weight
+            if bound_numerator - reduced_cost < (best + 1) * break_weight:
+                base_weight += weight
+                base_value += value
+            else:
+                core.append((weight, value))
+        elif index > break_index:
+            reduced_cost = break_value * weight - value * break_weight
+            if bound_numerator - reduced_cost >= (best + 1) * break_weight:
+                core.append((weight, value))
+        else:
+            core.append((weight, value))
+    if not core:
+        return best
+    answer = packed_continue(0, core, capacity - base_weight, sum(value for _, value in core))
+    return max(best, base_value + answer)
 
 
 def sparse_dp(items, capacity, total_value=None):
@@ -215,12 +282,20 @@ def solve_case(capacity, weights, values):
     capacity_cost = count * capacity
     value_cost = count * total_value
     if count <= 120 and min(capacity_cost, value_cost) > 20000:
-        answer, complete = branch_and_bound(items, capacity)
-        if complete:
-            return answer
+        if capacity_cost <= 2_000_000:
+            return reduced_capacity(items, capacity)
+        if value_cost > 2_000_000:
+            answer, complete = branch_and_bound(items, capacity)
+            if complete:
+                return answer
     if capacity_cost <= value_cost and capacity_cost <= 2_000_000:
         if count <= 500:
             return sparse_dp(items, capacity, total_value)
+        if count > 2 * capacity:
+            compressed = compress_weights(items, capacity)
+            if len(compressed) <= 500:
+                return sparse_dp(compressed, capacity)
+            return capacity_dp(compressed, capacity)
         return capacity_dp(items, capacity)
     if value_cost <= 2_000_000:
         return value_dp(items, capacity, total_value, total_weight)

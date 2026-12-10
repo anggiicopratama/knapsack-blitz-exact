@@ -36,4 +36,10 @@ A separate local simulation generated suites matching the ten hidden-suite descr
 - Packed value lanes passed 1,000 randomized comparisons and reduced a 500-item small-values case to about 23 ms from about 72 ms.
 - Alternating subprocess benchmarks of direct POSIX I/O plus fast exit produced a 201.27 ms median on public practice, compared with 242.13 ms for the previous file-I/O version.
 
+## Third iteration
+
+- Ratio ordering uses fast float keys with exact integer tie groups. Combined with one greedy pass and Lagrangian reduced-cost fixing, public practice fell from about 47 ms to 25 ms in the reduced-core benchmark.
+- Same-weight compression keeps only the `capacity // weight` highest values for each weight. On the 20,000-item, capacity-60 benchmark it reduced the input to 261 items and the solve time from about 479 ms to 33 ms.
+- Randomized tests compare reduction, compression, packed lanes, sparse conversion, and branch-and-bound against direct reference methods.
+
 The process driver is unisolated and uses Python 3.13.18 locally; the server uses its pinned Python 3.13 runtime. Local timings are useful for comparisons but do not reproduce server CPU measurements or `result_sha256`.

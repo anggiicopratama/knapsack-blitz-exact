@@ -1,7 +1,7 @@
 import random
 import unittest
 
-from main import branch_and_bound, capacity_dp, meet_in_the_middle, solve_case, sparse_dp, value_dp
+from main import branch_and_bound, capacity_dp, compress_weights, meet_in_the_middle, reduced_capacity, solve_case, sparse_dp, value_dp
 
 
 def brute_force(capacity, weights, values):
@@ -43,6 +43,13 @@ class SolverTests(unittest.TestCase):
         items = list(zip(weights, values))
         self.assertEqual(solve_case(capacity, weights, values), meet_in_the_middle(items, capacity))
 
+    def test_weight_compression(self):
+        random.seed(61)
+        for _ in range(100):
+            capacity = random.randrange(1, 30)
+            items = [(random.randrange(1, 10), random.randrange(100)) for _ in range(80)]
+            self.assertEqual(sparse_dp(compress_weights(items, capacity), capacity), capacity_dp(items, capacity))
+
     def test_sparse_to_packed_conversion(self):
         items = [(1 << index, 1 << index) for index in range(14)]
         self.assertEqual(sparse_dp(items, 8191), 8191)
@@ -59,6 +66,7 @@ class SolverTests(unittest.TestCase):
             total_weight = sum(weight for weight, _ in items)
             total_value = sum(value for _, value in items)
             self.assertEqual(solve_case(capacity, weights, values), expected)
+            self.assertEqual(reduced_capacity(items, capacity), expected)
             answer, complete = branch_and_bound(items, capacity)
             if complete:
                 self.assertEqual(answer, expected)

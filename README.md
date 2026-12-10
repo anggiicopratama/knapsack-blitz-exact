@@ -28,9 +28,10 @@ The process driver runs locally without Docker. It is unisolated, so its `result
 `main.py` selects an exact method for each case:
 
 - all-items-fit and single-item shortcuts;
+- Lagrangian reduced-cost fixing with exact integer bounds and packed core DP;
 - exact-ratio branch-and-bound with prefix-sum bounds and a deterministic node limit;
 - sparse Pareto DP with bounded conversion to packed big-integer capacity lanes;
-- dense capacity DP for very large item counts;
+- exact same-weight compression and dense capacity DP for very large item counts;
 - packed big-integer value lanes for small total values;
 - meet-in-the-middle with a Pareto frontier and binary search for large-weight cases with at most 30 items.
 
